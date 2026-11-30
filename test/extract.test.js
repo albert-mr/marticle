@@ -50,6 +50,32 @@ test('preserves article boundaries, nested lists, code, links and media in order
   assert.equal(result.stats.images, 2);
 });
 
+test('reads X’s semantic Article markup without legacy test IDs', async () => {
+  const result = await extract(`<main><ul><li><div tabindex="-1"><article>
+    <div data-post-avatar="true"><img src="https://pbs.twimg.com/profile_images/1/a_normal.jpg" alt="@alice"></div>
+    <a href="/alice">Alice</a><a href="/alice">@alice</a>
+    <div dir="auto" lang="en"><span>Intro post text</span></div>
+    <div class="contents"><div><div class="flex flex-col">
+      <a data-article-part="cover" href="/alice/article/123/media/1"><img src="https://pbs.twimg.com/media/cover?format=jpg&name=medium" alt="Article cover image"></a>
+      <h1 data-article-part="title" dir="auto">An article</h1>
+      <div data-article-part="byline">20 min read</div>
+      <div data-article-part="body"><div class="x-article-body"><div data-article-body-html="" class="contents">
+        <p><span>First paragraph.</span></p>
+        <h3><span>A heading</span></h3>
+        <figure><a href="/alice/article/123/media/2"><img src="https://pbs.twimg.com/media/body.jpg" alt=""></a></figure>
+      </div><div class="x-article-code"><div><span class="x-article-code-font">typescript</span><button aria-label="Copy code">Copy</button></div>
+        <div class="x-article-code-body"><pre class="highlights"><code><span>const x = 1;</span></code></pre></div></div>
+      <div data-article-body-html="" class="contents"><p><i><em class="italic">Footnote.</em></i></p><p><span>Last paragraph.</span></p></div></div></div>
+    </div></div></div>
+  </article></div></li></ul></main>`);
+  assert.equal(result.ok, true, result.error);
+  assert.equal(result.kind, 'article');
+  assert.match(result.markdown, /^# An article\n\nBy @alice\n/);
+  assert.match(result.markdown, /Article cover image\]\(<https:\/\/pbs.twimg.com\/media\/cover\?format=jpg&name=orig>\)/);
+  assert.match(result.markdown, /First paragraph\.\n\n### A heading\n\n!\[\]\(<https:\/\/pbs.twimg.com\/media\/body.jpg\?name=orig>\)\n\n```typescript\nconst x = 1;\n```\n\n\*Footnote\.\*\n\nLast paragraph\.\n$/);
+  assert.doesNotMatch(result.markdown, /min read|Intro post text/);
+});
+
 test('keeps embedded post attribution, permalink and images without UI or avatars', async () => {
   const result = await extract(page(`<p>Before</p><div data-testid="simpleTweet">
     <img src="https://pbs.twimg.com/profile_images/avatar.jpg" alt="Avatar">

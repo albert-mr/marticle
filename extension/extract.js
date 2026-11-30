@@ -15,7 +15,7 @@ export async function extractArticle() {
   if (!isX) {
     return fail('Open a post, thread or Article on x.com first.');
   }
-  const bodySelector = '[data-testid="twitterArticleRichTextView"], [data-testid="twitterArticleRichText"]';
+  const bodySelector = '[data-testid="twitterArticleRichTextView"], [data-testid="twitterArticleRichText"], [data-article-part="body"]';
   const visible = (el) => !el.closest('[hidden], [aria-hidden="true"]') &&
     ![el, ...ancestors(el)].some(x => x.style?.display === 'none' || x.style?.visibility === 'hidden');
   let titleEl, authorMeta, context;
@@ -23,12 +23,13 @@ export async function extractArticle() {
   if (candidates.length > 1) return fail('More than one Article is open. Open the one you want in its own tab.');
   if (!candidates.length) return post();
   const body = candidates[0];
-  const readView = body.closest('[data-testid="twitterArticleReadView"]') || body;
+  // X's newer markup has no read-view wrapper: cover, title, byline and body are siblings tagged data-article-part.
+  const readView = body.closest('[data-testid="twitterArticleReadView"]') || (body.matches('[data-article-part]') ? body.parentElement : body);
   context = readView.closest('article') || readView;
   if (body.closest('[aria-busy="true"]') || body.querySelector('[role="progressbar"], [aria-busy="true"]')) {
     return fail('The Article is still loading. Give it a moment, then try again.');
   }
-  titleEl = readView.querySelector('[data-testid="twitter-article-title"]') || context.querySelector('h1');
+  titleEl = readView.querySelector('[data-testid="twitter-article-title"], [data-article-part="title"]') || context.querySelector('h1');
   const title = titleEl?.textContent.trim();
   if (!title) return fail('The Article’s title hasn’t loaded. Give it a moment, then try again.');
   const byline = [...context.querySelectorAll('[data-testid="User-Name"]')].find(el => !body.contains(el));
@@ -413,7 +414,7 @@ export async function extractArticle() {
       return label ? block(href ? `[${label}](${destination(href)})` : label) : '';
     }
     if (id === 'simpleTweet' || (id === 'tweet' && el !== context)) return embedded(el);
-    if (id === 'markdown-code-block') {
+    if (id === 'markdown-code-block' || el.classList.contains('x-article-code')) {
       const code = el.querySelector('pre code') || el.querySelector('pre');
       const language = code?.className.match(/language-([\w+-]+)/)?.[1] || el.querySelector('span')?.textContent.trim() || '';
       return code ? fenced(code.textContent, language) : block(children(el));
@@ -455,7 +456,8 @@ export async function extractArticle() {
     if (tag === 'CODE') return inlineCode(el.textContent);
     const wrap = (marker) => text.replace(/^(\s*)([\s\S]*?)(\s*)$/, (_, start, value, end) => value ? `${start}${marker}${value}${marker}${end}` : text);
     const bold = tag === 'STRONG' || tag === 'B' || /^(bold|[7-9]00)$/.test(el.style.fontWeight);
-    const italic = tag === 'EM' || tag === 'I' || el.style.fontStyle === 'italic';
+    // X now nests <i><em>: mark only the outermost, or "*" twice reads as bold.
+    const italic = (tag === 'EM' || tag === 'I' || el.style.fontStyle === 'italic') && !el.parentElement?.closest('em, i');
     if (bold || italic) return wrap((bold ? '**' : '') + (italic ? '*' : ''));
     if (tag === 'S' || tag === 'DEL' || /line-through/.test(el.style.textDecoration)) return wrap('~~');
     if (/^H[1-6]$/.test(tag)) return block(`${'#'.repeat(Number(tag[1]))} ${text.trim()}`);
